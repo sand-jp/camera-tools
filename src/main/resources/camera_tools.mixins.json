@@ -1,0 +1,18 @@
+{
+	"required": true,
+	"package": "sand.cameratools.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"CameraMixin",
+		"CompassAngleStateMixin",
+		"KeyboardInputMixin",
+		"LevelRendererMixin",
+		"MinecraftMixin",
+		"MouseHandlerMixin",
+		"OptionsMixin",
+		"SoundEngineMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

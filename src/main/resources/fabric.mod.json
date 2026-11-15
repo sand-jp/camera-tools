@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "camera_tools",
+	"version": "${version}",
+	"name": "Camera Tools",
+	"description": "Camera tools in one place: zoom, a free camera, a detached camera, and any number of saved third-person and placed cameras, picked from one menu. It includes features that count as cheating (cameras that see through walls and far away): use it in multiplayer (online) at your own risk.",
+	"authors": ["sand-jp"],
+	"contact": {
+		"homepage": "https://modrinth.com/mod/camera-tools",
+		"sources": "https://github.com/sand-jp/camera-tools",
+		"issues": "https://github.com/sand-jp/camera-tools/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/camera_tools/icon.png",
+	"environment": "client",
+	"mixins": ["camera_tools.mixins.json"],
+	"entrypoints": {
+		"client": ["sand.cameratools.CameraTools"],
+		"modmenu": ["sand.cameratools.client.CameraModMenu"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "${games}",
+		"java": ">=25"
+	}
+}
