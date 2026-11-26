@@ -36,6 +36,10 @@ abstract class CameraMixin {
 	private float xRot;
 	@Shadow
 	private float yRot;
+	@Shadow
+	private float eyeHeight;
+	@Shadow
+	private float eyeHeightOld;
 	/** Where the game had the camera at the eyes, before it moved it back for third person. */
 	@Unique
 	private Vec3 cameraTools$eyes;
@@ -59,12 +63,11 @@ abstract class CameraMixin {
 		// In first person the camera was not moved back: it is at the eyes
 		Vec3 eyes = cameraTools$eyes != null ? cameraTools$eyes : position;
 		cameraTools$eyes = null;
-		if (CameraState.custom()) {
-			CameraState.Pose pose = CameraState.pose(level, entity, eyes, partialTick);
-			if (pose != null) {
-				setRotation(pose.yaw(), pose.pitch());
-				setPosition(pose.position());
-			}
+		// Also in the game's first person, when the main camera is shifted or turned
+		CameraState.Pose pose = CameraState.pose(level, entity, eyes, eyeHeightOld + (eyeHeight - eyeHeightOld) * partialTick, partialTick);
+		if (pose != null) {
+			setRotation(pose.yaw(), pose.pitch());
+			setPosition(pose.position());
 		}
 		CameraState.drawn(new CameraState.Pose(position, yRot, xRot), new CameraState.Pose(eyes, entity.getViewYRot(partialTick), entity.getViewXRot(partialTick)));
 	}

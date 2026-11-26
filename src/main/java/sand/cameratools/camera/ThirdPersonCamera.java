@@ -30,6 +30,11 @@ public final class ThirdPersonCamera {
 		this.mirrored = mirrored;
 	}
 
+	/** At the eyes, looking where they look: the game's own first person. */
+	public boolean atEyes() {
+		return distance == 0 && side == 0 && height == 0 && yaw == 0 && pitch == 0 && !mirrored;
+	}
+
 	/** After it was read from a file: nothing missing, nothing out of range. */
 	public void repair() {
 		if (name == null) {

@@ -82,7 +82,14 @@ public class CameraSettingsScreen extends Screen {
 			}
 			GameCalls.setScreen(minecraft, this);
 		}, Component.translatable(KEY + "clear_placed.title"), Component.translatable(KEY + "clear_placed.message")))).bounds(right, y, WIDTH, 20).build());
+		addRenderableWidget(toggle(left, y, "aim_from_camera", () -> settings.aimFromCamera, on -> settings.aimFromCamera = on));
 		clear.active = minecraft.level != null;
+		y += ROW;
+		addRenderableWidget(tooltip(Button.builder(positionText(settings), button -> {
+			CameraConfig.Corner[] all = CameraConfig.Corner.values();
+			settings.cameraPosition = all[(settings.cameraPosition.ordinal() + 1) % all.length];
+			button.setMessage(positionText(settings));
+		}).bounds(left, y, WIDTH, 20).build(), "camera_position"));
 		clear.setTooltip(Tooltip.create(Component.translatable(KEY + (minecraft.level != null ? "clear_placed.tooltip" : "cameras.no_world"))));
 
 		int bottom = height - 28;
@@ -104,6 +111,10 @@ public class CameraSettingsScreen extends Screen {
 		return Component.translatable(KEY + "sound", Component.translatable(KEY + (settings.soundAtCamera ? "sound.camera" : "sound.character")));
 	}
 
+	private static Component positionText(CameraConfig.Settings settings) {
+		return Component.translatable(KEY + "camera_position", Component.translatable(KEY + "camera_position." + settings.cameraPosition.name().toLowerCase(Locale.ROOT)));
+	}
+
 	private static Component damageText(CameraConfig.Settings settings) {
 		return Component.translatable(KEY + "damage_return", Component.translatable(KEY + "damage_return." + settings.damageReturn.name().toLowerCase(Locale.ROOT)));
 	}
@@ -122,7 +133,7 @@ public class CameraSettingsScreen extends Screen {
 		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 		graphics.centeredText(font, title, width / 2, 12, 0xFFFFFFFF);
 		// What the mod is, said where its settings are: no switch holds any of it back
-		int y = TOP + ROW * 6 + 4;
+		int y = TOP + ROW * 7 + 4;
 		for (String line : wrap(Component.translatable(KEY + "notice").getString(), WIDTH * 2 + GAP)) {
 			graphics.text(font, line, width / 2 - WIDTH - GAP / 2, y, 0xFFFFD080);
 			y += font.lineHeight + 1;

@@ -19,7 +19,7 @@ import sand.cameratools.camera.PlacedCamera;
 import sand.cameratools.camera.ThirdPersonCamera;
 
 /**
- * Every camera in one place: first person, the free camera and the detached one in a row, the following cameras on
+ * Every camera in one place: the main camera, the free camera and the detached one in a row, the following cameras on
  * the left and this world's placed cameras on the right. A click on a name looks through it. The view shows behind.
  */
 public class CameraMenuScreen extends Screen {
@@ -60,9 +60,16 @@ public class CameraMenuScreen extends Screen {
 		setDragging(false);
 		int third = (COLUMN * 2 + GAP - 2 * 4) / 3;
 		int x = left();
-		addRenderableWidget(mode(Component.translatable("camera_tools.camera.first_person"), CameraState.Mode.VANILLA, x, third, () -> CameraState.firstPerson(minecraft)));
-		addRenderableWidget(mode(Component.translatable("camera_tools.camera.free"), CameraState.Mode.FREE, x + third + 4, third, () -> CameraState.free(minecraft)));
-		Button detach = addRenderableWidget(mode(Component.translatable("camera_tools.camera.detached"), CameraState.Mode.DETACHED, x + (third + 4) * 2, third,
+		addRenderableWidget(mode(Component.translatable("camera_tools.camera.main"), CameraState.atMain(minecraft), x, third - SMALL, () -> CameraState.main(minecraft)));
+		addRenderableWidget(Button.builder(Component.literal("✎"), button -> {
+			ThirdPersonCamera main = CameraConfig.current.main;
+			Object view = CameraState.atMain(minecraft) ? null : CameraState.thirdPersonHere(minecraft, main.mirrored);
+			CameraState.Saved before = CameraState.saved(minecraft);
+			CameraState.main(minecraft);
+			GameCalls.setScreen(minecraft, new CameraEditScreen(this, CameraState.Mode.MAIN, 0, view, before));
+		}).bounds(x + third - SMALL, TOP, SMALL, SMALL).tooltip(Tooltip.create(Component.translatable(KEY + "edit_main"))).build());
+		addRenderableWidget(mode(Component.translatable("camera_tools.camera.free"), CameraState.mode() == CameraState.Mode.FREE, x + third + 4, third, () -> CameraState.free(minecraft)));
+		Button detach = addRenderableWidget(mode(Component.translatable("camera_tools.camera.detached"), CameraState.mode() == CameraState.Mode.DETACHED, x + (third + 4) * 2, third,
 				() -> CameraState.detach(minecraft)));
 		detach.setTooltip(Tooltip.create(Component.translatable(KEY + "detach.tooltip")));
 
@@ -97,8 +104,8 @@ public class CameraMenuScreen extends Screen {
 	}
 
 	/** One of the cameras that are not in a list. The one in use is marked. */
-	private Button mode(Component name, CameraState.Mode mode, int x, int buttonWidth, Runnable choose) {
-		Component text = CameraState.mode() == mode ? Component.translatable(KEY + "current", name) : name;
+	private Button mode(Component name, boolean current, int x, int buttonWidth, Runnable choose) {
+		Component text = current ? Component.translatable(KEY + "current", name) : name;
 		return Button.builder(text, button -> {
 			choose.run();
 			onClose();

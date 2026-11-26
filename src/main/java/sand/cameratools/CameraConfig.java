@@ -12,6 +12,9 @@ public final class CameraConfig {
 	public static final double MAX_FREE_SPEED = 100;
 	public static final double MIN_FREE_SPRINT = 1;
 	public static final double MAX_FREE_SPRINT = 10;
+	/** The game's own, standing eyes to sneaking ones. */
+	public static final double GAMES_SNEAK_DROP = 0.35;
+	public static final double MAX_SNEAK_DROP = 1.2;
 	public static final double MIN_ZOOM = 1.5;
 	public static final double MAX_ZOOM = 50;
 	private static final Path PATH = FabricLoader.getInstance().getConfigDir().resolve("camera_tools.json");
@@ -29,6 +32,15 @@ public final class CameraConfig {
 		OFF
 	}
 
+	/** Where on the screen a line goes. */
+	public enum Corner {
+		OFF,
+		TOP_LEFT,
+		TOP_RIGHT,
+		BOTTOM_LEFT,
+		BOTTOM_RIGHT
+	}
+
 	public static final class Settings {
 		/** Blocks a second. */
 		public double freeSpeed = 11;
@@ -44,20 +56,45 @@ public final class CameraConfig {
 		public boolean soundAtCamera = true;
 		/** Which cameras taking damage leaves, back to first person. Not the name of the on-off setting it was at first. */
 		public DamageReturn damageReturn = DamageReturn.NOT_THIRD_PERSON;
+		/** Where first person sees from: at the eyes until shifted or turned. */
+		public ThirdPersonCamera main = new ThirdPersonCamera("", 0, false);
+		/** The player aims along the main camera's line, not from the eyes. */
+		public boolean aimFromCamera = true;
+		/** How far the main camera goes down while sneaking. */
+		public double sneakDrop = GAMES_SNEAK_DROP;
+		/** The main camera shows the character and not the hand, as a following camera. */
+		public boolean mainShowsBody;
+		/** Where the free, placed and detached cameras' coordinates show. */
+		public Corner cameraPosition = Corner.OFF;
+		/** The main camera stops at walls, on its own: not the following cameras' setting. */
+		public boolean mainCollides = true;
 		/** The first two following cameras were put in once: deleting them does not bring them back. */
 		public boolean seeded;
 		public List<ThirdPersonCamera> thirdPerson = new ArrayList<>();
+
+		/** The sneak drop is left to the game: its own, also for players made larger or smaller. */
+		public boolean sneakDropIsGames() {
+			return Math.abs(sneakDrop - GAMES_SNEAK_DROP) < 1.0e-6;
+		}
 
 		void repair() {
 			freeSpeed = clamp(freeSpeed, MIN_FREE_SPEED, MAX_FREE_SPEED, 11);
 			freeSprint = clamp(freeSprint, MIN_FREE_SPRINT, MAX_FREE_SPRINT, 2.5);
 			zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM, 4);
+			sneakDrop = clamp(sneakDrop, 0, MAX_SNEAK_DROP, GAMES_SNEAK_DROP);
+			if (cameraPosition == null) {
+				cameraPosition = Corner.OFF;
+			}
 			if (damageReturn == null) {
 				damageReturn = DamageReturn.NOT_THIRD_PERSON;
 			}
 			if (thirdPerson == null) {
 				thirdPerson = new ArrayList<>();
 			}
+			if (main == null) {
+				main = new ThirdPersonCamera("", 0, false);
+			}
+			main.repair();
 			thirdPerson.removeIf(camera -> camera == null);
 			thirdPerson.forEach(ThirdPersonCamera::repair);
 		}
@@ -79,11 +116,24 @@ public final class CameraConfig {
 		JsonFiles.write(PATH, current);
 	}
 
+	/** The main camera back to how it comes: at the eyes, as the game's first person. */
+	public static void resetMain() {
+		Settings fresh = new Settings();
+		current.main = fresh.main;
+		current.sneakDrop = fresh.sneakDrop;
+		current.mainShowsBody = fresh.mainShowsBody;
+		current.mainCollides = fresh.mainCollides;
+	}
+
 	/** The settings back to how they come. The cameras stay. */
 	public static void resetToDefaults() {
 		Settings fresh = new Settings();
 		fresh.seeded = current.seeded;
 		fresh.thirdPerson = current.thirdPerson;
+		fresh.main = current.main;
+		fresh.mainShowsBody = current.mainShowsBody;
+		fresh.sneakDrop = current.sneakDrop;
+		fresh.mainCollides = current.mainCollides;
 		current = fresh;
 	}
 }

@@ -24,8 +24,10 @@ import sand.cameratools.client.CameraMenuScreen;
  */
 public final class CameraState {
 	public enum Mode {
-		/** The game's own cameras, untouched. */
+		/** The game's own cameras. In first person, the main camera's shift and turn if it has any. */
 		VANILLA,
+		/** The main camera with the character shown: as a following camera. */
+		MAIN,
 		THIRD_PERSON,
 		PLACED,
 		FREE,
@@ -95,32 +97,43 @@ public final class CameraState {
 			return;
 		}
 		seed();
-		if (custom() && minecraft.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
+		if (mode == Mode.MAIN && minecraft.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
+			// The perspective key from the main camera: it stands for first person, so on to the game's back view
+			mode = Mode.VANILLA;
+			minecraft.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+		} else if (custom() && minecraft.options.getCameraType() != CameraType.THIRD_PERSON_BACK) {
 			// The perspective key was pressed
 			leave(minecraft);
 		}
+		settleMain(minecraft);
 		if (mode == Mode.THIRD_PERSON && index >= CameraConfig.current.thirdPerson.size()) {
 			leave(minecraft);
 		}
 		int hurt = minecraft.player.hurtTime;
 		CameraConfig.DamageReturn leaves = CameraConfig.current.damageReturn;
-		if (hurt > hurtTime && custom() && (leaves == CameraConfig.DamageReturn.ALL || (leaves == CameraConfig.DamageReturn.NOT_THIRD_PERSON && mode != Mode.THIRD_PERSON))) {
+		if (hurt > hurtTime && custom() && mode != Mode.MAIN && (leaves == CameraConfig.DamageReturn.ALL || (leaves == CameraConfig.DamageReturn.NOT_THIRD_PERSON && mode != Mode.THIRD_PERSON))) {
 			// Hit while looking from somewhere else: back to what the character sees
-			firstPerson(minecraft);
+			main(minecraft);
 		}
 		hurtTime = hurt;
 		if (mode == Mode.FREE) {
 			FreeCamera.tick();
 		}
 		Zoom.tick();
+		// One key for both: the menu from the main camera, back to the main camera from any other
+		boolean shared = CameraKeys.MENU.same(CameraKeys.MAIN);
 		while (CameraKeys.MENU.consumeClick()) {
-			if (GameCalls.screen(minecraft) == null) {
+			if (shared && !atMain(minecraft)) {
+				main(minecraft);
+			} else if (GameCalls.screen(minecraft) == null) {
 				settle(minecraft);
 				GameCalls.setScreen(minecraft, new CameraMenuScreen(null));
 			}
 		}
-		while (CameraKeys.FIRST_PERSON.consumeClick()) {
-			firstPerson(minecraft);
+		while (CameraKeys.MAIN.consumeClick()) {
+			if (!shared) {
+				main(minecraft);
+			}
 		}
 		while (CameraKeys.CYCLE_THIRD_PERSON.consumeClick()) {
 			cycleThirdPerson(minecraft);
@@ -144,9 +157,51 @@ public final class CameraState {
 		CameraConfig.save();
 	}
 
+	/** Back to the main camera. */
 	private static void leave(Minecraft minecraft) {
 		mode = Mode.VANILLA;
 		minecraft.options.setCameraType(CameraType.FIRST_PERSON);
+		settleMain(minecraft);
+	}
+
+	/** First person is the main camera: shown from outside when it shows the character, and not when it does not. */
+	private static void settleMain(Minecraft minecraft) {
+		boolean body = CameraConfig.current.mainShowsBody;
+		if (body && mode == Mode.VANILLA && minecraft.options.getCameraType() == CameraType.FIRST_PERSON) {
+			enter(minecraft, Mode.MAIN, 0);
+		} else if (!body && mode == Mode.MAIN) {
+			mode = Mode.VANILLA;
+			minecraft.options.setCameraType(CameraType.FIRST_PERSON);
+		}
+	}
+
+	/** Seen as third person, aiming along the camera's line: the crosshair is drawn as in first person. */
+	public static boolean aimsFromCamera() {
+		return CameraConfig.current.aimFromCamera && seen != null && mode == Mode.MAIN;
+	}
+
+	/**
+	 * The line the player aims along, when it is the main camera's: it takes the place of the game's first person.
+	 * Null: the game's own, from the eyes. Seen as first person it starts at the camera; seen as third person, where
+	 * it passes nearest the eyes, not behind the camera. The other cameras aim as the game does.
+	 */
+	public static Aim.Line aim(Minecraft minecraft, Vec3 eyes) {
+		boolean firstPerson = CameraConfig.current.aimFromCamera && seen != null && mode == Mode.VANILLA
+				&& minecraft.options.getCameraType() == CameraType.FIRST_PERSON && mainMoved();
+		if (!firstPerson && !aimsFromCamera()) {
+			return null;
+		}
+		Vec3 direction = Vec3.directionFromRotation(seen.pitch(), seen.yaw());
+		if (firstPerson) {
+			return new Aim.Line(seen.position(), direction);
+		}
+		double along = Math.max(0, eyes.subtract(seen.position()).dot(direction));
+		return new Aim.Line(seen.position().add(direction.scale(along)), direction);
+	}
+
+	/** The view is from the main camera. */
+	public static boolean atMain(Minecraft minecraft) {
+		return mode == Mode.MAIN || mode == Mode.VANILLA && minecraft.options.getCameraType() == CameraType.FIRST_PERSON;
 	}
 
 	private static void enter(Minecraft minecraft, Mode to, int at) {
@@ -192,9 +247,9 @@ public final class CameraState {
 		PlacedStore.save();
 	}
 
-	public static void firstPerson(Minecraft minecraft) {
+	public static void main(Minecraft minecraft) {
 		leave(minecraft);
-		say(minecraft, Component.translatable("camera_tools.camera.first_person"));
+		say(minecraft, Component.translatable("camera_tools.camera.main"));
 	}
 
 	public static void thirdPerson(Minecraft minecraft, int at) {
@@ -342,22 +397,40 @@ public final class CameraState {
 		GameCalls.say(minecraft, text);
 	}
 
-	/** Each frame: where the camera goes in place of the game's own spot. Null leaves it. */
-	public static Pose pose(Level world, Entity entity, Vec3 eyes, float partialTick) {
+	/** The main camera is not where the game's first person would be. */
+	private static boolean mainMoved() {
+		return !CameraConfig.current.main.atEyes() || !CameraConfig.current.sneakDropIsGames();
+	}
+
+	/**
+	 * The eyes lowered by the set sneak drop in place of the game's, as far into sneaking as the game's own drop is.
+	 * Only standing and sneaking: swimming, sleeping and the like keep the game's.
+	 */
+	private static Vec3 sneaking(Entity entity, Vec3 eyes, float shownEyeHeight) {
+		if (CameraConfig.current.sneakDropIsGames() || (entity.getPose() != net.minecraft.world.entity.Pose.STANDING && entity.getPose() != net.minecraft.world.entity.Pose.CROUCHING)) {
+			return eyes;
+		}
+		float standing = entity.getEyeHeight(net.minecraft.world.entity.Pose.STANDING);
+		double full = standing - entity.getEyeHeight(net.minecraft.world.entity.Pose.CROUCHING);
+		if (full <= 0) {
+			return eyes;
+		}
+		double games = standing - shownEyeHeight;
+		double into = Math.max(0, Math.min(1, games / full));
+		return eyes.add(0, games - CameraConfig.current.sneakDrop * into, 0);
+	}
+
+	public static Pose pose(Level world, Entity entity, Vec3 eyes, float shownEyeHeight, float partialTick) {
 		switch (mode) {
 			case THIRD_PERSON -> {
 				List<ThirdPersonCamera> cameras = CameraConfig.current.thirdPerson;
 				if (index >= cameras.size()) {
 					return null;
 				}
-				CameraMath.Pose at = CameraMath.pose(cameras.get(index), entity.getViewYRot(partialTick), entity.getViewXRot(partialTick));
-				Vec3 pivot = eyes.add(at.pivotX(), at.pivotY(), at.pivotZ());
-				Vec3 camera = eyes.add(at.x(), at.y(), at.z());
-				if (CameraConfig.current.thirdPersonCollides) {
-					pivot = clip(world, entity, eyes, pivot);
-					camera = clip(world, entity, pivot, pivot.add(camera.subtract(eyes.add(at.pivotX(), at.pivotY(), at.pivotZ()))));
-				}
-				return new Pose(camera, (float) at.yaw(), (float) at.pitch());
+				return follow(world, entity, eyes, cameras.get(index), CameraConfig.current.thirdPersonCollides, partialTick);
+			}
+			case MAIN -> {
+				return follow(world, entity, sneaking(entity, eyes, shownEyeHeight), CameraConfig.current.main, CameraConfig.current.mainCollides, partialTick);
 			}
 			case PLACED, DETACHED -> {
 				return fixed;
@@ -366,9 +439,23 @@ public final class CameraState {
 				return new Pose(FreeCamera.position(partialTick), FreeCamera.yaw(), FreeCamera.pitch());
 			}
 			default -> {
-				return null;
+				ThirdPersonCamera main = CameraConfig.current.main;
+				boolean firstPerson = Minecraft.getInstance().options.getCameraType() == CameraType.FIRST_PERSON;
+				return firstPerson && mainMoved() ? follow(world, entity, sneaking(entity, eyes, shownEyeHeight), main, CameraConfig.current.mainCollides, partialTick) : null;
 			}
 		}
+	}
+
+	private static Pose follow(Level world, Entity entity, Vec3 eyes, ThirdPersonCamera following, boolean collides, float partialTick) {
+		CameraMath.Pose at = CameraMath.pose(following, entity.getViewYRot(partialTick), entity.getViewXRot(partialTick));
+		Vec3 pivot = eyes.add(at.pivotX(), at.pivotY(), at.pivotZ());
+		Vec3 camera = eyes.add(at.x(), at.y(), at.z());
+		if (collides) {
+			// Only the camera stops at walls, not the shift: it stays beside the eyes unless a wall stands between them
+			HitResult between = world.clip(new ClipContext(eyes, pivot, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, entity));
+			camera = between.getType() == HitResult.Type.MISS ? clip(world, entity, pivot, camera) : clip(world, entity, eyes, camera);
+		}
+		return new Pose(camera, (float) at.yaw(), (float) at.pitch());
 	}
 
 	/** What the frame was drawn from, to start the next camera there. */
@@ -388,7 +475,8 @@ public final class CameraState {
 		for (int corner = 0; corner < 8; corner++) {
 			Vec3 start = from.add(((corner & 1) * 2 - 1) * CLIP_MARGIN, ((corner >> 1 & 1) * 2 - 1) * CLIP_MARGIN, ((corner >> 2 & 1) * 2 - 1) * CLIP_MARGIN);
 			HitResult hit = world.clip(new ClipContext(start, start.add(line), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, entity));
-			if (hit.getType() != HitResult.Type.MISS) {
+			// A corner already in a block, as beside a wall shifted up to: not the camera's way
+			if (hit.getType() != HitResult.Type.MISS && !(hit instanceof net.minecraft.world.phys.BlockHitResult block && block.isInside())) {
 				reach = Math.min(reach, hit.getLocation().distanceTo(start));
 			}
 		}

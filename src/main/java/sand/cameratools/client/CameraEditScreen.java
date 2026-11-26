@@ -23,6 +23,9 @@ public class CameraEditScreen extends Screen {
 	private static final String KEY = "camera_tools.edit.";
 	private static final int WIDTH = 200;
 	private static final int ROW = 24;
+	/** The closest the rows come on a short window. */
+	private static final int MIN_ROW = 21;
+	private int top = 28;
 
 	private final Screen parent;
 	private final CameraState.Mode mode;
@@ -39,7 +42,7 @@ public class CameraEditScreen extends Screen {
 	}
 
 	public CameraEditScreen(Screen parent, CameraState.Mode mode, int at, Object view, CameraState.Saved before) {
-		super(Component.translatable(KEY + "title"));
+		super(Component.translatable(KEY + (mode == CameraState.Mode.MAIN ? "main_title" : "title")));
 		this.parent = parent;
 		this.mode = mode;
 		this.at = at;
@@ -48,6 +51,9 @@ public class CameraEditScreen extends Screen {
 	}
 
 	private ThirdPersonCamera following() {
+		if (mode == CameraState.Mode.MAIN) {
+			return CameraConfig.current.main;
+		}
 		List<ThirdPersonCamera> cameras = CameraConfig.current.thirdPerson;
 		return mode == CameraState.Mode.THIRD_PERSON && at < cameras.size() ? cameras.get(at) : null;
 	}
@@ -61,31 +67,67 @@ public class CameraEditScreen extends Screen {
 	protected void init() {
 		ThirdPersonCamera following = following();
 		PlacedCamera placed = placed();
+		int half = (WIDTH - 4) / 2;
 		if (following == null && placed == null) {
 			onClose();
 			return;
 		}
 		// At the left edge, so a following camera shows beside it
 		int x = following != null ? 10 : width / 2 - WIDTH / 2;
-		int y = 28;
-		String shown = name != null ? name.getValue() : following != null ? following.name : placed.name;
-		name = new EditBox(font, x, y, WIDTH, 20, Component.translatable(KEY + "name"));
-		name.setMaxLength(64);
-		name.setValue(shown);
-		addRenderableWidget(name);
-		y += ROW + 4;
+		boolean main = mode == CameraState.Mode.MAIN;
+		// Rows above Done, and the gaps after the name and before Done
+		int rows = (main ? 0 : 1) + (following != null ? 6 : 0) + (main ? 2 : 0) + 1;
+		int gaps = (main ? 0 : 4) + 4;
+		top = 28;
+		int row = ROW;
+		if (top + rows * row + gaps + 24 > height) {
+			// A short window: closer, from higher up, so Done stays on it
+			top = 22;
+			row = Math.max(MIN_ROW, Math.min(ROW, (height - top - gaps - 24) / rows));
+		}
+		int y = top;
+		if (!main) {
+			// The main camera has no name of its own
+			String shown = name != null ? name.getValue() : following != null ? following.name : placed.name;
+			name = new EditBox(font, x, y, WIDTH, 20, Component.translatable(KEY + "name"));
+			name.setMaxLength(64);
+			name.setValue(shown);
+			addRenderableWidget(name);
+			y += row + 4;
+		}
 		if (following != null) {
-			slider(x, y, "distance", ThirdPersonCamera.MIN_DISTANCE, ThirdPersonCamera.MAX_DISTANCE, 0.25, () -> following.distance, value -> following.distance = value);
-			slider(x, y += ROW, "side", -ThirdPersonCamera.MAX_SHIFT, ThirdPersonCamera.MAX_SHIFT, 0.1, () -> following.side, value -> following.side = value);
-			slider(x, y += ROW, "height", -ThirdPersonCamera.MAX_SHIFT, ThirdPersonCamera.MAX_SHIFT, 0.1, () -> following.height, value -> following.height = value);
-			slider(x, y += ROW, "yaw", -180, 180, 1, () -> following.yaw, value -> following.yaw = value);
-			slider(x, y += ROW, "pitch", -180, 180, 1, () -> following.pitch, value -> following.pitch = value);
-			y += ROW;
+			// The main camera is set closer: half as far, in finer steps
+			double reach = main ? 0.5 : 1;
+			double distanceStep = main ? 0.1 : 0.25;
+			double shiftStep = main ? 0.05 : 0.1;
+			double shift = ThirdPersonCamera.MAX_SHIFT * reach;
+			slider(x, y, "distance", ThirdPersonCamera.MIN_DISTANCE * reach, ThirdPersonCamera.MAX_DISTANCE * reach, distanceStep, () -> following.distance, value -> following.distance = value);
+			slider(x, y += row, "side", -shift, shift, shiftStep, () -> following.side, value -> following.side = value);
+			slider(x, y += row, "height", -shift, shift, shiftStep, () -> following.height, value -> following.height = value);
+			slider(x, y += row, "yaw", -180, 180, 1, () -> following.yaw, value -> following.yaw = value);
+			slider(x, y += row, "pitch", -180, 180, 1, () -> following.pitch, value -> following.pitch = value);
+			y += row;
 			addRenderableWidget(Button.builder(mirroredText(following), button -> {
 				following.mirrored = !following.mirrored;
 				button.setMessage(mirroredText(following));
 			}).bounds(x, y, WIDTH, 20).build());
-			y += ROW;
+			y += row;
+			if (main) {
+				CameraConfig.Settings settings = CameraConfig.current;
+				slider(x, y, "sneak_drop", 0, CameraConfig.MAX_SNEAK_DROP, 0.05, () -> settings.sneakDrop, value -> settings.sneakDrop = value);
+				y += row;
+				Button body = addRenderableWidget(Button.builder(bodyText(), button -> {
+					settings.mainShowsBody = !settings.mainShowsBody;
+					button.setMessage(bodyText());
+				}).bounds(x, y, half, 20).build());
+				body.setTooltip(Tooltip.create(Component.translatable(KEY + "shows_body.tooltip")));
+				Button collides = addRenderableWidget(Button.builder(collidesText(), button -> {
+					settings.mainCollides = !settings.mainCollides;
+					button.setMessage(collidesText());
+				}).bounds(x + WIDTH - half, y, half, 20).build());
+				collides.setTooltip(Tooltip.create(Component.translatable(KEY + "collides.tooltip")));
+				y += row;
+			}
 		}
 		Button update = addRenderableWidget(Button.builder(Component.translatable(KEY + "update"), button -> {
 			if (following != null && view instanceof ThirdPersonCamera now) {
@@ -107,9 +149,29 @@ public class CameraEditScreen extends Screen {
 		}).bounds(x, y, WIDTH, 20).build());
 		update.active = view != null;
 		update.setTooltip(Tooltip.create(Component.translatable(KEY + (view != null ? "update.tooltip" : "update.same"))));
-		y += ROW;
-		addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(x, y + 4, WIDTH, 20).build());
-		setInitialFocus(name);
+		y += row;
+		if (mode == CameraState.Mode.MAIN) {
+			// Its own page back to how it comes, beside Done
+			Button reset = addRenderableWidget(Button.builder(Component.translatable(KEY + "reset"), button -> {
+				CameraConfig.resetMain();
+				rebuildWidgets();
+			}).bounds(x, y + 4, half, 20).build());
+			reset.setTooltip(Tooltip.create(Component.translatable(KEY + "reset.tooltip")));
+			addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(x + WIDTH - half, y + 4, half, 20).build());
+		} else {
+			addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).bounds(x, y + 4, WIDTH, 20).build());
+		}
+		if (name != null) {
+			setInitialFocus(name);
+		}
+	}
+
+	private static Component bodyText() {
+		return Component.translatable(KEY + "shows_body", CameraConfig.current.mainShowsBody ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
+	}
+
+	private static Component collidesText() {
+		return Component.translatable(KEY + "collides", CameraConfig.current.mainCollides ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
 	}
 
 	private void slider(int x, int y, String key, double min, double max, double step, DoubleSupplier get, DoubleConsumer set) {
@@ -124,7 +186,7 @@ public class CameraEditScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
 		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-		graphics.text(font, title, name.getX(), 12, 0xFFFFFFFF);
+		graphics.text(font, title, name != null ? name.getX() : 10, top - 16, 0xFFFFFFFF);
 	}
 
 	/** Not dimmed and not blurred: the camera is set by what it shows. */

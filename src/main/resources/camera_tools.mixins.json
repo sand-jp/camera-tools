@@ -5,8 +5,10 @@
 	"client": [
 		"CameraMixin",
 		"CompassAngleStateMixin",
+		"HudMixin",
 		"KeyboardInputMixin",
 		"LevelRendererMixin",
+		"LocalPlayerMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"OptionsMixin",

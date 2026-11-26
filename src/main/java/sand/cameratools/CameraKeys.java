@@ -14,12 +14,12 @@ import net.minecraft.resources.Identifier;
 public final class CameraKeys {
 	private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(CameraTools.MOD_ID, "keys"));
 	public static final KeyMapping MENU = new KeyMapping("key.camera_tools.menu", code("f7"), CATEGORY);
-	/** The game's perspective key does this too: this one is for a key of its own. */
-	public static final KeyMapping FIRST_PERSON = new KeyMapping("key.camera_tools.first_person", code("f6"), CATEGORY);
+	/** The game's perspective key does this too. Named as when it was first person, so a changed key stays. */
+	public static final KeyMapping MAIN = new KeyMapping("key.camera_tools.first_person", code("f6"), CATEGORY);
 	public static final KeyMapping CYCLE_THIRD_PERSON = new KeyMapping("key.camera_tools.cycle_third_person", code("b"), CATEGORY);
 	public static final KeyMapping CYCLE_PLACED = new KeyMapping("key.camera_tools.cycle_placed", code("n"), CATEGORY);
 	public static final KeyMapping ZOOM = new KeyMapping("key.camera_tools.zoom", code("z"), CATEGORY);
-	private static final List<KeyMapping> ALL = List.of(MENU, FIRST_PERSON, CYCLE_THIRD_PERSON, CYCLE_PLACED, ZOOM);
+	private static final List<KeyMapping> ALL = List.of(MENU, MAIN, CYCLE_THIRD_PERSON, CYCLE_PLACED, ZOOM);
 
 	private CameraKeys() {
 	}
